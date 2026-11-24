@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ */
+
+/dts-v1/;
+#include "lf1000.dtsi"
+
+/ {
+	model = "NC600 Thin Client";
+	compatible = "mes,nc600";
+
+	chosen {
+		bootargs = "root=/dev/ram0 console=ttyS0,115200n8 earlyprintk";
+	};
+
+	ethernet@84000000 {
+		compatible = "davicom,dm9000";
+		reg = <0x84000000 2>, <0x84000004 2>;
+		interrupt-parent = <&pio>;
+		interrupts = <77 IRQ_TYPE_LEVEL_HIGH>; /* GPIOC13 */
+		davicom,no-eeprom;
+	};
+};
+
+&nfc {
+	status = "okay";
+
+	nand-chip@0 {
+		reg = <0>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};

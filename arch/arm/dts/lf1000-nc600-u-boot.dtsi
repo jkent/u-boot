@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ */
+
+#include "lf1000-u-boot.dtsi"
+
+/ {
+	chosen {
+		stdout-path = &uart0;
+	};
+};

@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ */
+
+#include <dt-bindings/clock/lf1000-clock.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+/ {
+	interrupt-parent = <&pic>;
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			compatible = "arm,arm926ej-s";
+			reg = <0>;
+		};
+	};
+
+	memory {
+		device_type = "memory";
+		reg = <0x0 0x08000000>; /* 128 MiB */
+	};
+
+	clocks {
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		osc_27m: clock-osc-27m {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-frequency = <27000000>;
+			clock-output-names = "osc_27m";
+		};
+
+		osc_12m: clock-osc-12m {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-freqency = <12000000>;
+			clock-output-names = "osc_12m";
+		};
+
+		osc_32k: clock-osc-32k {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-frequency = <32768>;
+			clock-output-names = "osc_32k";
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+	    #size-cells = <1>;
+		ranges;
+
+		dma: dma-conroller@c0000000 {
+			compatible = "mes,lf1000-dma";
+			reg = <0xc0000000 0x400>;
+			interrupts = <3>;
+			#dma-cells = <1>;
+		};
+
+		pic: interrupt-controller@c0000800 {
+			compatible = "mes,lf1000-irq";
+			#interrupt-cells = <1>;
+			interrupt-controller;
+			reg = <0xc0000800 0x80>;
+		};
+
+		pio: pinctrl@c00a000 {
+			compatible = "mes,lf1000-pio";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			interrupts = <13>;
+			clocks = <&clkpwr CLK_BUS_PIO>;
+			clock-names = "apb";
+			reg = <0xc000a000 0x100>;
+			gpio-controller;
+
+			uart0_pins: uart0-pins {
+				pins = "PA8";
+				function = "uart0";
+			};
+
+			uart1_pins: uart1-pins {
+				pins = "PA15", "PA16";
+				function = "uart1";
+			};
+
+			uart1_control_pins: uart1-control-pins {
+				pins = "PA9", "PA10", "PA11", "PA12",
+					   "PA13", "PA14";
+				function = "uart1";
+			};
+
+			uart2_pins: uart2-pins {
+				pins = "PA17", "PA18";
+				function = "uart2";
+			};
+
+			uart3_pins: uart3-pins {
+				pins = "PA19", "PA20";
+				function = "uart3";
+			};
+
+			i2s_pins: i2s-pins {
+				pins = "PA21", "PA22", "PA23", "PA24",
+					   "PA25";
+				function = "i2s";
+			};
+
+			i2c0_pins: i2c0-pins {
+				pins = "PA26", "PA27";
+				function = "i2c0";
+			};
+
+			i2c1_pins: i2c1-pins {
+				pins = "PA28", "PA29";
+				function = "i2c1";
+			};
+
+			pwm0_pin: pwm0-pin {
+				pins = "PA30";
+				function = "pwm0";
+			};
+
+			pwm1_pin: pwm1-pin {
+				pins = "PA31";
+				function = "pwm1";
+			};
+
+			pwm2_pin: pwm2-pin {
+				pins = "PC7";
+				function = "pwm2";
+			};
+
+			dpc0_pins: dpc0-pins {
+				pins = "PA0", "PA1", "PA2", "PA3",
+					   "PA4", "PA5", "PA6", "PA7",
+					   "PB16", "PB17", "PB18", "PB19",
+					   "PB20", "PB21", "PB22", "PB23",
+					   "PB24", "PB25", "PB26", "PB27",
+					   "PB28", "PB29", "PB30", "PB31";
+				function ="dpc0";
+			};
+
+			mmc0_pins: mmc0-pins {
+				pins = "PB0", "PB1", "PB2", "PB3",
+					   "PB4", "PB5";
+				function = "mmc0";
+			};
+
+			mmc1_pins: mmc1-pins {
+				pins = "PB6", "PB7", "PB8", "PB9",
+					   "PB10", "PB11";
+				function = "mmc1";
+			};
+
+			ssp0_pins: ssp0-pins {
+				pins = "PB12", "PB13", "PB14", "PB14";
+				function = "ssp0";
+			};
+
+			ssp1_pins: ssp1-pins {
+				pins = "PC3", "PC4", "PC5", "PC6";
+				function = "ssp1";
+			};
+
+			ssp2_pins: ssp2-pins {
+				pins = "PB0", "PB1", "PB2", "PB5";
+				function = "ssp2";
+			};
+
+			mcus_cs2_pin: mcus-cs2-pin {
+				pins = "PC19";
+				function = "mcus2";
+			};
+
+			mcus_cs3_pin: mcus-cs3-pin {
+				pins = "PC18";
+				function = "mcus3";
+			};
+
+			mcus_cs4_pin: mcus-cs4-pin {
+				pins = "PC17";
+				function = "mcus4";
+			};
+
+			mcus_cs5_pin: mcus-cs5-pin {
+				pins = "PC16";
+				function = "mcus5";
+			};
+
+			mcus_cs6_pin: mcus-cs6-pin {
+				pins = "PC15";
+				function = "mcus6";
+			};
+
+			mcus_cs7_pin: mcus-cs7-pin {
+				pins = "PC0";
+				function = "mcus7";
+			};
+
+			mcus_cs8_pin: mcus-cs8-pin {
+				pins = "PC1";
+				function = "mcus8";
+			};
+
+			mcus_cs9_pin: mcus-cs9-pin {
+				pins = "PC2";
+				function = "mcus9";
+			};
+
+			avclk_pin: avclk-pin {
+				pins = "PC2";
+				function = "avclk";
+			};
+
+			mcus_addr_pins: mcus-addr-pins {
+				pins = "PC8", "PC9", "PC10", "PC11",
+					   "PC12", "PC13", "PC14";
+				function = "mcus_addr";
+			};
+		};
+
+		clkpwr: clock@c000f000 {
+			compatible = "mes,lf1000-clkpwr";
+			reg = <0xc000f000 0x80>;
+			clocks = <&osc_27m>, <&osc_32k>;
+			#clock-cells = <1>;
+		};
+
+		padstrength@c000f100 {
+			compatible = "mes,lf1000-padstrength";
+			reg = <0xc000f100 0x80>;
+		};
+
+		ecid@c001f8000 {
+			compatile = "mes,lf1000-ecid";
+			reg = <0xc001f800 0x80>;
+		};
+
+		timer0: timer@c0001800 {
+			reg = <0xc0001800 0x80>;
+			interrupts = <4>;
+		};
+
+		timer1: timer@c0001880 {
+			reg = <0xc0001880 0x80>;
+			interrupts = <11>;
+		};
+
+		timer2: timer@c0001900 {
+			reg = <0xc0001900 0x80>;
+			interrupts = <15>;
+		};
+
+		timer3: timer@c0001980 {
+			reg = <0xc0001980 0x80>;
+			interrupts = <21>;
+		};
+
+		timer4: timer@c0001a00 {
+			reg = <0xc0001a00 0x80>;
+			interrupts = <43>;
+		};
+
+		nfc: nand-controller@c0015800 {
+			compatible = "mes,lf1000-nand-controller";
+			reg = <0xc0015800 0x100>;
+			interrupts = <26>;
+			status = "disabled";
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+
+		uart0: serial@c0016000 {
+			compatible = "mes,lf1000-serial";
+			reg = <0xc0016000 0x80>;
+			interrupts = <10>;
+			clocks = <&clkpwr CLK_BUS_UART0>;
+			dmas = <&dma 0>, <&dma 1>;
+			dma-names = "tx", "rx";
+			status = "disabled";
+		};
+
+		uart1: serial@c0016080 {
+			compatible = "mes,lf1000-serial";
+			reg = <0xc0016080 0x80>;
+			interrupts = <34>;
+			clocks = <&clkpwr CLK_BUS_UART1>;
+			dmas = <&dma 2>, <&dma 3>;
+			dma-names = "tx", "rx";
+			status = "disabled";
+		};
+
+		uart2: serial@c0016800 {
+			compatible = "mes,lf1000-serial";
+			reg = <0xc0016800 0x80>;
+			interrupts = <35>;
+			clocks = <&clkpwr CLK_BUS_UART2>;
+			dmas = <&dma 4>, <&dma 5>;
+			dma-names = "tx", "rx";
+			status = "disabled";
+		};
+
+		uart3: serial@c001880 {
+			compatible = "mes,lf1000-serial";
+			reg = <0xc0016880 0x80>;
+			interrupts = <36>;
+			clocks = <&clkpwr CLK_BUS_UART3>;
+			dmas = <&dma 6>, <&dma 7>;
+			dma-names = "tx", "rx";
+			status = "disabled";
+		};
+	};
+};

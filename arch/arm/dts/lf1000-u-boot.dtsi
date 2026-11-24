@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ */
+
+/ {
+	binman: binman {
+		multiple-images;
+	};
+};
+
+&binman {
+	u-boot-with-spl {
+		filename = "u-boot-with-spl.bin";
+		pad-byte = <0xff>;
+
+		u-boot-spl {
+			filename = "spl/u-boot-spl.bin";
+		};
+
+		u-boot {
+			offset = <CONFIG_SPL_PAD_TO>;
+		};
+	};
+};
+
+&uart0 {
+	clock-frequency = <3686538>;
+	bootph-pre-ram;
+};

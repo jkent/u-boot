@@ -860,6 +860,15 @@ config ARCH_OMAP2PLUS
 	imply FIT
 	imply SPL_SEPARATE_BSS
 
+config ARCH_LF1000
+    bool "LF1000 platform"
+	select BINMAN
+    select CPU_ARM926EJS
+    select DM
+    select DM_SERIAL
+    select SUPPORT_SPL
+	imply CMD_DM
+
 config ARCH_MESON
 	bool "Amlogic Meson"
 	select GPIO_EXTRA_HEADER
@@ -2406,6 +2415,8 @@ source "arch/arm/mach-imx/imx9/Kconfig"
 source "arch/arm/mach-imx/imxrt/Kconfig"
 
 source "arch/arm/mach-imx/mxs/Kconfig"
+
+source "arch/arm/mach-lf1000/Kconfig"
 
 source "arch/arm/mach-omap2/Kconfig"
 

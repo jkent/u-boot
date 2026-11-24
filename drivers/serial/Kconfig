@@ -284,6 +284,14 @@ config DEBUG_UART_ESP32
 	  will need to provide parameters to make this work. The driver will
 	  be available until the real driver-model serial is running.
 
+config DEBUG_UART_LF1000
+	bool "LF1000 UART"
+	depends on LF1000_SERIAL
+	help
+	  Select this to enable a debug UART using the LF1000 UART driver. You
+	  will need to provide parameters to make this work. The driver will
+	  be available until the real driver-model serial is running.
+
 config DEBUG_UART_BCM6345
 	bool "BCM6345 UART"
 	depends on BCM6345_SERIAL
@@ -543,6 +551,7 @@ config DEBUG_UART_BASE
 	depends on DEBUG_UART
 	default 0x0 if DEBUG_SBI_CONSOLE
 	default 0x0 if DEBUG_UART_SANDBOX
+	default 0xc0016000 if DEBUG_UART_LF1000 && ARCH_LF1000
 	default 0xff000000 if DEBUG_UART_ZYNQ && ARCH_ZYNQMP
 	default 0xe0000000 if DEBUG_UART_ZYNQ && ARCH_ZYNQ
 	default 0xff000000 if DEBUG_UART_PL011 && ARCH_VERSAL
@@ -581,6 +590,7 @@ config DEBUG_UART_CLOCK
 	default 0 if DEBUG_SBI_CONSOLE
 	default 0 if DEBUG_UART_SANDBOX
 	default 0 if DEBUG_MVEBU_A3700_UART
+	default 3686538 if DEBUG_UART_LF1000 && ARCH_LF1000
 	default 100000000 if DEBUG_UART_ZYNQ && ARCH_ZYNQMP
 	default 50000000 if DEBUG_UART_ZYNQ && ARCH_ZYNQ
 	default 100000000 if DEBUG_UART_PL011 && (ARCH_VERSAL || ARCH_VERSAL_NET || ARCH_VERSAL2)
@@ -1102,6 +1112,13 @@ config ESP32_SERIAL
 	help
 	  Select this to enable UART support for Espressif ESP32 family
 	  devices using the U-Boot driver model.
+
+config LF1000_SERIAL
+    bool "LF1000 UART support"
+    depends on DM_SERIAL && ARCH_LF1000
+    help
+      Select this to enable UART support for LF1000 SoC devices
+      using the U-Boot driver model.
 
 config SIFIVE_SERIAL
 	bool "SiFive UART support"
