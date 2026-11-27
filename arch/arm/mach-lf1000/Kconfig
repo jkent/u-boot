@@ -2,7 +2,7 @@
 #
 # Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 
- menu "LF1000 Options"
+menu "LF1000 Options"
 	depends on ARCH_LF1000
 
 config SYS_BOARD
@@ -12,7 +12,7 @@ config SYS_VENDOR
     default "pcstation"
 
 config SYS_CONFIG_NAME
-	default "lf1000" if ARCH_LF1000
+	default "lf1000"
 
 config SYS_MALLOC_F_LEN
 	default 0x2000

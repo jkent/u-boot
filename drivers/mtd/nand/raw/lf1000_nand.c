@@ -221,11 +221,8 @@ static int lf1000_nfc_ooblayout_ecc_sb(struct mtd_info *mtd, int section,
 				       struct mtd_oob_region *oobregion)
 {
 	if (section == 0) {
-		oobregion->offset = 0;
-		oobregion->length = 4;
-	} else if (section == 1) {
-		oobregion->offset = 6;
-		oobregion->length = 3;
+		oobregion->offset = 8;
+		oobregion->length = 7;
 	} else
 		return -ERANGE;
 	return 0;
@@ -235,8 +232,14 @@ static int lf1000_nfc_ooblayout_free_sb(struct mtd_info *mtd, int section,
 					struct mtd_oob_region *oobregion)
 {
 	if (section == 0) {
-		oobregion->offset = 9;
-		oobregion->length = 7;
+		oobregion->offset = 0;
+		oobregion->length = 5;
+	} else if (section == 1) {
+		oobregion->offset = 6;
+		oobregion->length = 2;
+	} else if (section == 2) {
+		oobregion->offset = 15;
+		oobregion->length = 1;
 	} else
 		return -ERANGE;
 	return 0;

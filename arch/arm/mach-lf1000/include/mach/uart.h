@@ -10,7 +10,7 @@
 #define UART2_BASE (0xC0016800)
 #define UART3_BASE (0xC0016880)
 #define UART_BASE(x) \
-	((x < 2) ? 0xC0016000 + (x) * 0x80 : 0xC0016800 + ((x) - 2) * 0x80)
+        ((x < 2) ? 0xC0016000 + (x) * 0x80 : 0xC0016800 + ((x) - 2) * 0x80)
 
 #define UART_REG(x) (x)
 
@@ -64,6 +64,10 @@
     #define UART_TRSTATUS_RXREADY           (1 << 0)
 
 #define UART_ESTATUS                        UART_REG(0x0a)
+    #define UART_ESTATUS_BREAK_DETECT       (1 << 3)
+    #define UART_ESTATUS_FRAME_ERROR        (1 << 2)
+    #define UART_ESTATUS_PARITY_ERROR       (1 << 1)
+    #define UART_ESTATUS_OVERRUN_ERROR      (1 << 0)
 
 #define UART_FSTATUS                        UART_REG(0x0c)
     #define UART_FSTATUS_RX_FIFO_ERROR      BIT(10)
@@ -73,6 +77,14 @@
     #define UART_FSTATUS_RX_FIFO_COUNT(n)   ((n) & 0x0F)
 
 #define UART_MSTATUS                        UART_REG(0x0e)
+    #define UART_MSTATUS_DELTA_DCD          (1 << 7)
+    #define UART_MSTATUS_DELTA_RI           (1 << 6)
+    #define UART_MSTATUS_DELTA_DSR          (1 << 5)
+    #define UART_MSTATUS_DELTA_CTS          (1 << 4)
+    #define UART_MSTATUS_DCD                (1 << 3)
+    #define UART_MSTATUS_RI                 (1 << 2)
+    #define UART_MSTATUS_DSR                (1 << 1)
+    #define UART_MSTATUS_CTS                (1 << 0)
 
 #define UART_THB                            UART_REG(0x10)
 

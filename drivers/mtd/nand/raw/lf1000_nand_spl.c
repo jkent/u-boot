@@ -35,7 +35,7 @@ void nand_deselect(void)
 
 static int read_single_page(uint8_t *dest, int page)
 {
-	u8 bbm[2], ecc[BCH_CODE_SIZE];
+	u8 bbm, ecc[BCH_CODE_SIZE];
 	struct hwecc hwecc;
 	u32 tmp;
 
@@ -45,22 +45,22 @@ static int read_single_page(uint8_t *dest, int page)
 
 	// read OOB
 	writeb(NAND_CMD_READOOB, NAND_BASE + NAND_CMD);
-	writeb(0, NAND_BASE + NAND_ADDR);
+	writeb(5, NAND_BASE + NAND_ADDR);
 	writeb(page, NAND_BASE + NAND_ADDR);
 	writeb(page >> 8, NAND_BASE + NAND_ADDR);
 	writeb(page >> 16, NAND_BASE + NAND_ADDR);
 	while (!(readl(MCUS_BASE + MCUS_NFCONTROL) & MCUS_NFCONTROL_IRQPEND))
 		;
 
-	for (int i = 0; i < sizeof(bbm) + sizeof(ecc); i++) {
-		if (i < 4)
-			ecc[i] = readb(NAND_BASE + NAND_DATA);
-		else if (i < 6)
-			bbm[i - 4] = readb(NAND_BASE + NAND_DATA);
-		else
-			ecc[i - 2] = readb(NAND_BASE + NAND_DATA);
+	for (int i = 0; i < sizeof(bbm) + 2 + sizeof(ecc); i++) {
+		if (i < 1)
+			bbm = readb(NAND_BASE + NAND_DATA);
+		else if (i < 3)
+			(void) readb(NAND_BASE + NAND_DATA);
+		else if (i < 10)
+			ecc[i - 3] = readb(NAND_BASE + NAND_DATA);
 	}
-	if (bbm[0] != 0xFF || bbm[1] != 0xFF)
+	if (bbm != 0xFF)
 		return -EIO;
 	memset(&hwecc, 0xFF, sizeof(hwecc));
 	memcpy(&hwecc, ecc, BCH_CODE_SIZE);
