@@ -4,6 +4,7 @@
  */
 
 #include <asm/io.h>
+#include <cyclic.h>
 #include <stdbool.h>
 
 #include "mach/alive.h"
@@ -21,3 +22,36 @@ void lf1000_power_latch(bool value)
 	}
 	writel(0, ALIVE_BASE + ALIVE_PWRGATE);
 }
+
+static bool lf1000_power_poll(void)
+{
+	return !!(readl(ALIVE_BASE + ALIVE_GPIOREAD) & ALIVE_GPIO_VDDPWRTOGGLE);
+}
+
+void lf1000_power_task(struct cyclic_info *cyclic)
+{
+	(void) cyclic;
+
+	static bool power_button_released;
+	static u8 power_button_debounce;
+
+	if (!power_button_released) {
+		if (!lf1000_power_poll()) {
+			if (++power_button_debounce >= 4) {
+				power_button_released = true;
+				power_button_debounce = 0;
+			}
+		} else {
+			power_button_debounce = 0;
+		}
+	} else {
+		if (lf1000_power_poll()) {
+			if (++power_button_debounce >= 4) {
+				lf1000_power_latch(false);
+			}
+		} else {
+			power_button_debounce = 0;
+		}
+	}
+}
+

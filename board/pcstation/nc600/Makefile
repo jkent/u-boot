@@ -3,5 +3,5 @@
 # Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 
 ifneq ($(CONFIG_SPL_BUILD),y)
-obj-y	:= board.o
+obj-y	+= board.o
 endif
