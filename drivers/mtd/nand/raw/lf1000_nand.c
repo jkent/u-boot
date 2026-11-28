@@ -455,7 +455,6 @@ static int lf1000_nfc_ecc_init(struct nand_chip *chip)
 		chip->ecc.read_oob = lf1000_nfc_read_oob_sb;
 		mtd_set_ooblayout(mtd, &lf1000_nfc_ooblayout_ops_sb);
 	} else if (mtd->writesize == 2048) {
-		//chip->options |= NAND_NO_SUBPAGE_WRITE;
 		chip->ecc.read_page = lf1000_nfc_read_page_hw_lb;
 		chip->ecc.write_page = lf1000_nfc_write_page_hw_lb;
 		chip->ecc.read_subpage = lf1000_nfc_read_subpage_hw_lb;
