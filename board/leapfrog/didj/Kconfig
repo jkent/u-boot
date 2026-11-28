@@ -1,0 +1,15 @@
+if TARGET_LF1000_DIDJ
+
+config SYS_BOARD
+	default "didj"
+
+config SYS_VENDOR
+    default "leapfrog"
+
+config SYS_SOC
+    default "lf1000"
+
+config SYS_CONFIG_NAME
+	default "lf1000_didj"
+
+endif

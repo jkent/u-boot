@@ -116,6 +116,8 @@ class Loader:
                             self.serial.baudrate = 115200
                             print('Success!', file=stderr)
                             print('You may now release the power switch', file=stderr)
+                            if self._fast:
+                                self.set_baudrate(1500000)
                         elif response == b'':
                             print('Loading SPL failed')
                             return False
@@ -150,7 +152,7 @@ class Loader:
         self.serial.write(data)
         self.serial.flush()
         if self.serial.cts:
-            raise PowerLossError
+            raise Loader.PowerLossError
 
     def write(self, file_or_data, length=None):
         if isinstance(file_or_data, (bytes, bytearray)):

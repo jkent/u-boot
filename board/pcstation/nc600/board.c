@@ -17,7 +17,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 int board_init (void)
 {
-	gd->bd->bi_arch_number = 0x4D3; //MACH_TYPE_DIDJ;
+	gd->bd->bi_arch_number = MACH_TYPE_DIDJ;
 	gd->bd->bi_boot_params = 0x00000100;
 
 	return 0;
@@ -48,16 +48,6 @@ int misc_init_r (void)
 		eth_env_set_enetaddr("ethaddr", enetaddr);
 	}
 #endif
-
-	return 0;
-}
-
-int dram_init (void)
-{
-	gd->dram[0].start = CFG_SYS_SDRAM_BASE;
-	gd->ram_size = get_ram_size((long *) CFG_SYS_SDRAM_BASE,
-				    PHYS_SDRAM_1_SIZE);
-	gd->dram[0].size = gd->ram_size;
 
 	return 0;
 }

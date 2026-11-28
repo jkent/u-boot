@@ -125,7 +125,7 @@ static int read_single_page(uint8_t *dest, int page)
 
 	// read oob data
 	writeb(NAND_CMD_READ0, NAND_BASE + NAND_CMD);
-	writeb(BYTES_PER_PAGE, NAND_BASE + NAND_ADDR);
+	writeb(BYTES_PER_PAGE & 0xff, NAND_BASE + NAND_ADDR);
 	writeb(BYTES_PER_PAGE >> 8, NAND_BASE + NAND_ADDR);
 	writeb(page, NAND_BASE + NAND_ADDR);
 	writeb(page >> 8, NAND_BASE + NAND_ADDR);

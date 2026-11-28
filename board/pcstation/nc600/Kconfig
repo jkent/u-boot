@@ -1,0 +1,15 @@
+if TARGET_LF1000_NC600
+
+config SYS_BOARD
+	default "nc600"
+
+config SYS_VENDOR
+    default "pcstation"
+
+config SYS_SOC
+    default "lf1000"
+
+config SYS_CONFIG_NAME
+	default "lf1000_nc600"
+
+endif

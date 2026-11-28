@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ */
+
+/dts-v1/;
+#include "lf1000.dtsi"
+
+/ {
+	model = "Leapfrog Didj handheld console";
+	compatible = "leapfrog,didj";
+
+	chosen {
+		bootargs = "root=/dev/ram0 console=ttyS0,115200n8 earlyprintk";
+	};
+};
+
+&nfc {
+	status = "okay";
+
+	nand-chip@0 {
+		reg = <0>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};

@@ -4,6 +4,7 @@
 
 obj-y	+= bch.o
 obj-y	+= clock.o
+obj-y	+= dram.o
 obj-y	+= ecid.o
 obj-y	+= power.o
 obj-y	+= reset.o

@@ -3,8 +3,6 @@
  * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
  */
 
-#pragma once
-
 #define CFG_SYS_HZ_CLOCK	990000		/* Timer clocked at ~1Mhz */
 #define CFG_SYS_TIMERBASE	TIMER4_BASE
 #define CFG_UART_BASE		UART0_BASE
@@ -40,5 +38,4 @@
 #define CFG_SYS_NAND_BASE	(0x2C000000)
 #endif
 
-#define PHYS_SDRAM_1_SIZE	(0x08000000)	/* 128 MB */
 #define CFG_SYS_SDRAM_BASE	PHYS_SDRAM_1

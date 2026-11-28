@@ -2,32 +2,32 @@
 #
 # Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 
-menu "LF1000 Options"
-	depends on ARCH_LF1000
+if ARCH_LF1000
 
-config SYS_BOARD
-	default "nc600"
+choice
+    prompt "LF1000 board select"
 
-config SYS_VENDOR
-    default "pcstation"
+config TARGET_LF1000_DIDJ
+    bool "Leapfrog Didj"
 
-config SYS_CONFIG_NAME
-	default "lf1000"
+config TARGET_LF1000_NC600
+    bool "PCStation NC600"
 
-config SYS_MALLOC_F_LEN
-	default 0x2000
+endchoice
 
 config LF1000_SHADOW
-    bool "Build for a Shadow system"
-    default y
+    bool "Build for a LF1000 shadow system"
+    default y if TARGET_LF1000_DIDJ
+    default y if TARGET_LF1000_NC600
     help
-      LF1000 can be configured in one of two modes, Shadow enabled, or
-      Shadow disabled. When enabled, the DRAM is located at 0x00000000
-      and the static memory is located at 0x80000000.  The two are
+      LF1000 can be configured in one of two modes, shadow enabled, or
+      shadow disabled. When enabled, the DRAM is located at 0x00000000
+      and the static memory bus is located at 0x80000000.  The two are
       reversed when disabled.  Features such as NAND booting and UART
-      booting require Shadow to be enabled.  Disabled allows booting
-      from NOR or ROM devices.
+      booting require shadow to be enabled, and NOR and ROM booting
+      require it to be disabled.
 
-      For most devices you will want to say Y here.
+source "board/leapfrog/didj/Kconfig"
+source "board/pcstation/nc600/Kconfig"
 
-endmenu
+endif
