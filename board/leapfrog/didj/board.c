@@ -3,8 +3,7 @@
  * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
  */
 
-#include "../../../arch/arm/mach-lf1000/include/mach/alive.h"
-
+#include <command.h>
 #include <cyclic.h>
 #include <init.h>
 
@@ -28,3 +27,14 @@ int misc_init_r (void)
 
 	return 0;
 }
+
+int do_poweroff(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+	lf1000_power_latch(false);
+	while (true)
+		;
+
+	return 0;
+}
+
+U_BOOT_CMD(poweroff, 1, 0, do_poweroff, "Power off the device", NULL);
