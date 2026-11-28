@@ -91,61 +91,6 @@ static int lf1000_nfc_dev_ready(struct mtd_info *mtd)
 	return 1;
 }
 
-static int lf1000_nfc_read_page_hw_sb(struct mtd_info *mtd,
-				      struct nand_chip *chip, uint8_t *buf,
-				      int oob_required, int page)
-{
-	int eccbytes = chip->ecc.bytes;
-	int eccsize = chip->ecc.size;
-	uint8_t *ecc_code = chip->buffers->ecccode;
-	int ret;
-
-	ret = chip->ecc.read_oob(mtd, chip, page);
-	if (ret)
-		return ret;
-
-	mtd_ooblayout_get_eccbytes(mtd, ecc_code, chip->oob_poi, 0, eccbytes);
-	chip->ecc.hwctl(mtd, NAND_ECC_READ);
-
-	ret = nand_read_page_op(chip, page, 0, buf, eccsize);
-	if (ret)
-		return ret;
-
-	ret = chip->ecc.correct(mtd, buf, ecc_code, NULL);
-	if (ret < 0)
-		mtd->ecc_stats.failed++;
-	else
-		mtd->ecc_stats.corrected += ret;
-	return ret;
-}
-
-static int lf1000_nfc_write_page_hw_sb(struct mtd_info *mtd,
-				       struct nand_chip *chip,
-				       const uint8_t *buf, int oob_required,
-				       int page)
-{
-	int eccbytes = chip->ecc.bytes;
-	int eccsize = chip->ecc.size;
-	uint8_t *ecc_calc = chip->buffers->ecccalc;
-	int ret;
-
-	chip->ecc.hwctl(mtd, NAND_ECC_WRITE);
-
-	ret = nand_write_data_op(chip, buf, eccsize, false);
-	if (ret)
-		return ret;
-
-	chip->ecc.calculate(mtd, buf, ecc_calc);
-
-	mtd_ooblayout_set_eccbytes(mtd, ecc_calc, chip->oob_poi, 0, eccbytes);
-	ret = nand_write_data_op(chip, chip->oob_poi, mtd->oobsize, false);
-	if (ret)
-		return ret;
-
-	return 0;
-}
-
-
 static int lf1000_nfc_read_oob_sb(struct mtd_info *mtd, struct nand_chip *chip,
 				  int page)
 {
@@ -160,6 +105,11 @@ static void lf1000_nfc_ecc_hwctl(struct mtd_info *mtd, int mode)
 	struct nand_chip *chip = mtd_to_nand(mtd);
 	struct lf1000_nfc *nfc = to_lf1000_nfc(chip->controller);
 	struct hwecc hwecc;
+	u32 tmp;
+
+	tmp = readl(nfc->mcus_regs + MCUS_NFCONTROL);
+	tmp |= MCUS_NFCONTROL_ECCRST;
+	writel(tmp, nfc->mcus_regs + MCUS_NFCONTROL);
 
 	if (mode == NAND_ECC_READ) {
 		memset(&hwecc, 0xFF, sizeof(hwecc));
@@ -245,9 +195,244 @@ static int lf1000_nfc_ooblayout_free_sb(struct mtd_info *mtd, int section,
 	return 0;
 }
 
+static int lf1000_nfc_read_page_hw_sb(struct mtd_info *mtd,
+				      struct nand_chip *chip, uint8_t *buf,
+				      int oob_required, int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	uint8_t *ecc_code = chip->buffers->ecccode;
+	int ret;
+
+	ret = chip->ecc.read_oob(mtd, chip, page);
+	if (ret)
+		return ret;
+
+	mtd_ooblayout_get_eccbytes(mtd, ecc_code, chip->oob_poi, 0, eccbytes);
+	chip->ecc.hwctl(mtd, NAND_ECC_READ);
+
+	ret = nand_read_page_op(chip, page, 0, buf, eccsize);
+	if (ret)
+		return ret;
+
+	ret = chip->ecc.correct(mtd, buf, ecc_code, NULL);
+	if (ret < 0)
+		mtd->ecc_stats.failed++;
+	else
+		mtd->ecc_stats.corrected += ret;
+	return ret;
+}
+
+static int lf1000_nfc_write_page_hw_sb(struct mtd_info *mtd,
+				       struct nand_chip *chip,
+				       const uint8_t *buf, int oob_required,
+				       int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	uint8_t *ecc_calc = chip->buffers->ecccalc;
+	int ret;
+
+	chip->ecc.hwctl(mtd, NAND_ECC_WRITE);
+
+	ret = nand_write_data_op(chip, buf, eccsize, false);
+	if (ret)
+		return ret;
+
+	chip->ecc.calculate(mtd, buf, ecc_calc);
+
+	mtd_ooblayout_set_eccbytes(mtd, ecc_calc, chip->oob_poi, 0, eccbytes);
+	ret = nand_write_data_op(chip, chip->oob_poi, mtd->oobsize, false);
+	if (ret)
+		return ret;
+
+	return 0;
+}
+
 static const struct mtd_ooblayout_ops lf1000_nfc_ooblayout_ops_sb = {
 	.ecc = lf1000_nfc_ooblayout_ecc_sb,
 	.rfree = lf1000_nfc_ooblayout_free_sb,
+};
+
+static int lf1000_nfc_read_page_hw_lb(struct mtd_info *mtd,
+				      struct nand_chip *chip, uint8_t *buf,
+				      int oob_required, int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	int eccsteps = chip->ecc.steps;
+	uint8_t *ecc_code = chip->buffers->ecccode;
+	unsigned int max_bitflips = 0;
+	int ret;
+
+	ret = nand_change_read_column_op(chip, mtd->writesize, chip->oob_poi,
+					 mtd->oobsize, false);
+	if (ret)
+		return ret;
+
+	for (int i = 0, offset = 0; eccsteps; eccsteps--, i += eccbytes,
+			offset += eccsize) {
+		mtd_ooblayout_get_eccbytes(mtd, ecc_code, chip->oob_poi, i,
+					   eccbytes);
+		chip->ecc.hwctl(mtd, NAND_ECC_READ);
+
+		ret = nand_change_read_column_op(chip, offset, buf + offset,
+				eccsize, false);
+		if (ret)
+			return ret;
+
+		ret = chip->ecc.correct(mtd, buf + offset, ecc_code, NULL);
+		if (ret < 0) {
+			mtd->ecc_stats.failed++;
+			return ret;
+		}
+
+		mtd->ecc_stats.corrected += ret;
+		max_bitflips = max_t(unsigned int, max_bitflips, ret);
+	}
+
+	return max_bitflips;
+}
+
+static int lf1000_nfc_write_page_hw_lb(struct mtd_info *mtd,
+				       struct nand_chip *chip,
+				       const uint8_t *buf, int oob_required,
+				       int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	int eccsteps = chip->ecc.steps;
+	uint8_t *ecc_calc = chip->buffers->ecccalc;
+	int ret;
+
+	for (int i = 0, offset = 0; eccsteps; eccsteps--, i += eccbytes,
+			offset += eccsize) {
+		chip->ecc.hwctl(mtd, NAND_ECC_WRITE);
+
+		ret = nand_write_data_op(chip, buf + offset, eccsize, false);
+		if (ret)
+			return ret;
+
+		chip->ecc.calculate(mtd, buf + offset, ecc_calc);
+		mtd_ooblayout_set_eccbytes(mtd, ecc_calc, chip->oob_poi, i,
+					   eccbytes);
+	}
+
+	ret = nand_write_data_op(chip, chip->oob_poi, mtd->oobsize, false);
+	if (ret)
+		return ret;
+
+	return 0;
+}
+
+static int lf1000_nfc_read_subpage_hw_lb(struct mtd_info *mtd,
+					 struct nand_chip *chip,
+					 uint32_t data_offs, uint32_t readlen,
+					 uint8_t *bufpoi, int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	uint8_t *ecc_code = chip->buffers->ecccode;
+	int start_step, end_step;
+	unsigned int max_bitflips = 0;
+	int ret;
+
+	ret = chip->ecc.read_oob(mtd, chip, page);
+	if (ret)
+		return ret;
+
+	/* Column address within the page aligned to ECC size */
+	start_step = data_offs / eccsize;
+	end_step = (data_offs + readlen + eccsize - 1) / eccsize;
+
+	for (int i = start_step * eccbytes, offset = start_step * eccsize;
+			i < end_step * eccbytes;
+			i += eccbytes, offset += eccsize) {
+		mtd_ooblayout_get_eccbytes(mtd, ecc_code, chip->oob_poi, i,
+					   eccbytes);
+		chip->ecc.hwctl(mtd, NAND_ECC_READ);
+
+		ret = nand_change_read_column_op(chip, offset, bufpoi + offset,
+				eccsize, false);
+		if (ret)
+			return ret;
+
+		ret = chip->ecc.correct(mtd, bufpoi + offset, ecc_code, NULL);
+		if (ret < 0) {
+			mtd->ecc_stats.failed++;
+			return ret;
+		}
+
+		mtd->ecc_stats.corrected += ret;
+		max_bitflips = max_t(unsigned int, max_bitflips, ret);
+	}
+
+	return max_bitflips;
+}
+
+static int lf1000_nfc_write_subpage_hw_lb(struct mtd_info *mtd,
+					  struct nand_chip *chip,
+					  uint32_t data_offs, uint32_t data_len,
+					  const uint8_t *buf, int oob_required,
+					  int page)
+{
+	int eccbytes = chip->ecc.bytes;
+	int eccsize = chip->ecc.size;
+	uint8_t *ecc_calc = chip->buffers->ecccalc;
+	int start_step, end_step;
+	int ret;
+
+	/* Column address within the page aligned to ECC size */
+	start_step = data_offs / eccsize;
+	end_step = (data_offs + data_len + eccsize - 1) / eccsize;
+
+	for (int i = start_step * eccbytes, offset = start_step * eccsize;
+			i < end_step * eccbytes;
+			i += eccbytes, offset += eccsize) {
+		chip->ecc.hwctl(mtd, NAND_ECC_WRITE);
+
+		ret = nand_write_data_op(chip, buf + offset, eccsize, false);
+		if (ret)
+			return ret;
+
+		chip->ecc.calculate(mtd, buf + offset, ecc_calc);
+		mtd_ooblayout_set_eccbytes(mtd, ecc_calc, chip->oob_poi, i,
+				eccbytes);
+	}
+
+	ret = nand_change_write_column_op(chip, mtd->writesize, chip->oob_poi,
+					  mtd->oobsize, false);
+	if (ret)
+		return ret;
+
+	return 0;
+}
+
+static int lf1000_nfc_ooblayout_ecc_lb(struct mtd_info *mtd, int section,
+				       struct mtd_oob_region *oobregion)
+{
+	if (section == 0) {
+		oobregion->offset = 2;
+		oobregion->length = 28;
+	} else
+		return -ERANGE;
+	return 0;
+}
+
+static int lf1000_nfc_ooblayout_free_lb(struct mtd_info *mtd, int section,
+					struct mtd_oob_region *oobregion)
+{
+	if (section == 0) {
+		oobregion->offset = 30;
+		oobregion->length = 34;
+	} else
+		return -ERANGE;
+	return 0;
+}
+
+static const struct mtd_ooblayout_ops lf1000_nfc_ooblayout_ops_lb = {
+	.ecc = lf1000_nfc_ooblayout_ecc_lb,
+	.rfree = lf1000_nfc_ooblayout_free_lb,
 };
 
 static int lf1000_nfc_ecc_init(struct nand_chip *chip)
@@ -270,10 +455,12 @@ static int lf1000_nfc_ecc_init(struct nand_chip *chip)
 		chip->ecc.read_oob = lf1000_nfc_read_oob_sb;
 		mtd_set_ooblayout(mtd, &lf1000_nfc_ooblayout_ops_sb);
 	} else if (mtd->writesize == 2048) {
-		//chip->ecc.read_page = lf1000_nfc_read_page_hw_large;
-		//chip->ecc.write_page = lf1000_nfc_write_page_hw_large;
-		//chip->ecc.read_subpage = lf1000_nfc_read_subpage_hw_large;
-		//chip->ecc.write_subpage = lf1000_nfc_write_subpage_hw_large;
+		//chip->options |= NAND_NO_SUBPAGE_WRITE;
+		chip->ecc.read_page = lf1000_nfc_read_page_hw_lb;
+		chip->ecc.write_page = lf1000_nfc_write_page_hw_lb;
+		chip->ecc.read_subpage = lf1000_nfc_read_subpage_hw_lb;
+		chip->ecc.write_subpage = lf1000_nfc_write_subpage_hw_lb;
+		mtd_set_ooblayout(mtd, &lf1000_nfc_ooblayout_ops_lb);
 	} else
 		return -EINVAL;
 
