@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 
 obj-y	+= bch.o
+obj-y	+= checkboard.o
 obj-y	+= clock.o
 obj-y	+= dram.o
 obj-y	+= ecid.o

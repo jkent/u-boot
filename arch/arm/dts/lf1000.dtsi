@@ -12,12 +12,25 @@
 	#address-cells = <1>;
 	#size-cells = <1>;
 
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+		serial2 = &uart2;
+		serial3 = &uart3;
+		timer0 = &timer0;
+		timer1 = &timer1;
+		timer2 = &timer2;
+		timer3 = &timer3;
+		timer4 = &timer4;
+	};
+
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
 
 		cpu@0 {
 			compatible = "arm,arm926ej-s";
+			clock = <&clkpwr CLK_FCLK>;
 			reg = <0>;
 		};
 	};
@@ -78,8 +91,8 @@
 			interrupt-controller;
 			#interrupt-cells = <2>;
 			interrupts = <13>;
-			clocks = <&clkpwr CLK_BUS_PIO>;
-			clock-names = "apb";
+			clocks = <&clkpwr CLK_PCLK>;
+			clock-names = "pclk";
 			reg = <0xc000a000 0x100>;
 			gpio-controller;
 
@@ -249,26 +262,45 @@
 		timer0: timer@c0001800 {
 			reg = <0xc0001800 0x80>;
 			interrupts = <4>;
+			clock = <&clkpwr CLK_TIMER0>;
+			status = "disabled";
 		};
 
 		timer1: timer@c0001880 {
 			reg = <0xc0001880 0x80>;
 			interrupts = <11>;
+			clock = <&clkpwr CLK_TIMER1>;
+			status = "disabled";
 		};
 
 		timer2: timer@c0001900 {
 			reg = <0xc0001900 0x80>;
 			interrupts = <15>;
+			clock = <&clkpwr CLK_TIMER2>;
+			status = "disabled";
 		};
 
 		timer3: timer@c0001980 {
 			reg = <0xc0001980 0x80>;
 			interrupts = <21>;
+			clock = <&clkpwr CLK_TIMER3>;
+			status = "disabled";
 		};
 
 		timer4: timer@c0001a00 {
 			reg = <0xc0001a00 0x80>;
 			interrupts = <43>;
+			clock = <&clkpwr CLK_TIMER4>;
+			status = "disabled";
+		};
+
+		usb0: ohci@c000d000 {
+			compatible = "mes,lf1000-ohci", "usb-ohci";
+			reg = <0xc000d000 0x100>;
+			interrupts = <28>;
+			//clocks = <&clkpwr CLK_OHCI>;
+			//clock-names = "uclk48";
+			status = "disabled";
 		};
 
 		nfc: nand-controller@c0015800 {
@@ -284,7 +316,7 @@
 			compatible = "mes,lf1000-serial";
 			reg = <0xc0016000 0x80>;
 			interrupts = <10>;
-			clocks = <&clkpwr CLK_BUS_UART0>;
+			clocks = <&clkpwr CLK_UART0>;
 			dmas = <&dma 0>, <&dma 1>;
 			dma-names = "tx", "rx";
 			status = "disabled";
@@ -294,7 +326,7 @@
 			compatible = "mes,lf1000-serial";
 			reg = <0xc0016080 0x80>;
 			interrupts = <34>;
-			clocks = <&clkpwr CLK_BUS_UART1>;
+			clocks = <&clkpwr CLK_UART1>;
 			dmas = <&dma 2>, <&dma 3>;
 			dma-names = "tx", "rx";
 			status = "disabled";
@@ -304,19 +336,28 @@
 			compatible = "mes,lf1000-serial";
 			reg = <0xc0016800 0x80>;
 			interrupts = <35>;
-			clocks = <&clkpwr CLK_BUS_UART2>;
+			clocks = <&clkpwr CLK_UART2>;
 			dmas = <&dma 4>, <&dma 5>;
 			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
-		uart3: serial@c001880 {
+		uart3: serial@c0016880 {
 			compatible = "mes,lf1000-serial";
 			reg = <0xc0016880 0x80>;
 			interrupts = <36>;
-			clocks = <&clkpwr CLK_BUS_UART3>;
+			clocks = <&clkpwr CLK_UART3>;
 			dmas = <&dma 6>, <&dma 7>;
 			dma-names = "tx", "rx";
+			status = "disabled";
+		};
+
+		usb1: gadget@c0018000 {
+			compatible = "mes,lf1000-udc";
+			reg = <0xc0018000 0x1000>;
+			interrupts = <20>;
+			clocks = <&clkpwr CLK_EXT>;
+			clock-names = "ref";
 			status = "disabled";
 		};
 	};

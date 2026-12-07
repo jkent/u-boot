@@ -117,6 +117,12 @@ config USB_GADGET_DWC2_OTG
 	  driver to operate in Peripheral mode. This option requires
 	  USB_GADGET to be enabled.
 
+config USB_GADGET_LF1000
+    bool "LF1000 USB2.0 HS Gadget Controller"
+    depends on ARCH_LF1000
+    select USB_GADGET_DUALSPEED
+    imply DM_USB_GADGET
+
 config USB_RENESAS_USBHS
 	bool "Renesas R-Car USB2.0 HS controller (gadget mode)"
 	depends on DM_USB_GADGET
