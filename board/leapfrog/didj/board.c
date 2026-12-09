@@ -3,11 +3,11 @@
  * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
  */
 
-#include <command.h>
-#include <cyclic.h>
 #include <init.h>
 
+#if CONFIG_IS_ENABLED(CYCLIC)
 #include "lf1000_power.h"
+#endif
 
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -22,19 +22,9 @@ int board_init(void)
 
 int misc_init_r (void)
 {
-	static struct cyclic_info cyclic;
-	cyclic_register(&cyclic, lf1000_power_task, 10 * 1000, "power");
+#if CONFIG_IS_ENABLED(CYCLIC)
+	lf1000_power_task_register();
+#endif
 
 	return 0;
 }
-
-int do_poweroff(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
-{
-	lf1000_power_latch(false);
-	while (true)
-		;
-
-	return 0;
-}
-
-U_BOOT_CMD(poweroff, 1, 0, do_poweroff, "Power off the device", NULL);

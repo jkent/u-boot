@@ -5,10 +5,8 @@
 
 #pragma once
 
-#include <cyclic.h>
 #include <stdbool.h>
 
 
 void lf1000_power_latch(bool value);
-bool lf1000_power_poll(void);
-void lf1000_power_task(struct cyclic_info *cyclic);
+void lf1000_power_task_register(void);

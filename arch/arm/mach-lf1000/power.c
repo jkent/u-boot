@@ -23,12 +23,13 @@ void lf1000_power_latch(bool value)
 	writel(0, ALIVE_BASE + ALIVE_PWRGATE);
 }
 
+#if CONFIG_IS_ENABLED(CYCLIC)
 static bool lf1000_power_poll(void)
 {
 	return !!(readl(ALIVE_BASE + ALIVE_GPIOREAD) & ALIVE_GPIO_VDDPWRTOGGLE);
 }
 
-void lf1000_power_task(struct cyclic_info *cyclic)
+static void lf1000_power_task(struct cyclic_info *cyclic)
 {
 	(void) cyclic;
 
@@ -55,3 +56,9 @@ void lf1000_power_task(struct cyclic_info *cyclic)
 	}
 }
 
+void lf1000_power_task_register(void)
+{
+	static struct cyclic_info cyclic;
+	cyclic_register(&cyclic, lf1000_power_task, 10 * 1000, "power");
+}
+#endif

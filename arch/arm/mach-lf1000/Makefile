@@ -10,4 +10,8 @@ obj-y	+= power.o
 obj-y	+= reset.o
 obj-y	+= timer.o
 
+ifneq ($(CONFIG_XPL_BUILD),y)
+obj-$(CONFIG_CMD_POWEROFF) += cmd_poweroff.o
+endif
+
 obj-$(CONFIG_SPL_BUILD) += spl.o
