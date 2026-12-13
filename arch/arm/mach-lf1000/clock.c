@@ -21,7 +21,7 @@
 #define PDIV_0_MIN 1
 #define PDIV_0_MAX 63
 
-#define FOUT_1_MIN 160000000
+#define FOUT_1_MIN 16000000
 #define FOUT_1_MAX 300000000
 #define FVCO_1_MIN 250000000
 #define FVCO_1_MAX 600000000
@@ -96,7 +96,7 @@ u32 lf1000_clock_set_pll(int pll, u32 fout_desired)
 	diff_best = UINT32_MAX;
 	fout_best = 0;
 	for (pdiv = pdiv_max + 1; pdiv-- > pdiv_min;) {
-		mdiv = fout_desired * pdiv * (1 << sdiv) / fin;
+		mdiv = (fout_desired * pdiv * (1 << sdiv) + fin - 1) / fin;
 		if (mdiv < mdiv_min || mdiv > mdiv_max)
 			continue;
 		fout = fin * mdiv / (pdiv * (1 << sdiv));

@@ -3,44 +3,37 @@
  * Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
  */
 
-#include <mapmem.h>
+#include <asm/io.h>
 #include <spl.h>
 
 #include "lf1000_clock.h"
+#include "mach/alive.h"
+
+DECLARE_GLOBAL_DATA_PTR;
 
 
-struct spl_stash {
-	void *entry_address;
-};
-
-struct spl_stash spl_stash __section(".data");
+static struct {
+	u8 boot_device;
+} *boot_stash = (void *) CONFIG_SPL_TEXT_BASE + 508;
 
 void board_init_f(ulong dummy)
 {
+	writel(ALIVE_PWRGATE_NPOWERGATING, ALIVE_BASE + ALIVE_PWRGATE);
+	writel(0, ALIVE_BASE + ALIVE_GPIORST);
+	writel(ALIVE_GPIO_VDDPWRON, ALIVE_BASE + ALIVE_GPIOSET);
+	writel(0, ALIVE_BASE + ALIVE_GPIOSET);
+	writel(0, ALIVE_BASE + ALIVE_PWRGATE);
+
 	lf1000_clock_set_pll(0, 528750000);
 	lf1000_clock_apply();
 }
 
 u32 spl_boot_device(void)
 {
-	u32 boot_device;
-
-	if (spl_stash.entry_address == NULL) {
-		boot_device = BOOT_DEVICE_NAND;
-	} else {
-		boot_device = BOOT_DEVICE_UART;
-	}
-
-	return boot_device;
+	return boot_stash->boot_device;
 }
 
-static int spl_uart_load_image(struct spl_image_info *spl_image,
-			       struct spl_boot_device *bootdev)
+int spl_start_uboot(void)
 {
-	spl_image->os = IH_OS_U_BOOT;
-	spl_image->load_addr = (ulong) spl_stash.entry_address;
-	spl_image->entry_point = (ulong) spl_stash.entry_address;
-	return 0;
+	return 1;
 }
-
-SPL_LOAD_IMAGE_METHOD("UART", 0, BOOT_DEVICE_UART, spl_uart_load_image);

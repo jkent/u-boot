@@ -25,7 +25,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 static int lf1000_serial_setbrg_internal(void __iomem *base, int baudrate)
 {
-	u16 test_brd = 0;
+	u16 test_brd;
 	int distance = INT_MAX;
 	int best_baudrate = 0;
 	int pll = 1;
@@ -56,49 +56,45 @@ static int lf1000_serial_setbrg_internal(void __iomem *base, int baudrate)
 	}
 
 	/* If baudrate error is 2% or more, we don't apply it */
-	if (abs(baudrate / best_baudrate) * 1000 / baudrate >= 20) {
+	if ((baudrate + abs(distance)) * 1000 / baudrate - 1000 > 20) {
 		return -1;
 	}
-	writel(UART_CLKENB_CLKGENENB | UART_CLKENB_PCLKMODE,
+
+	writel(UART_CLKENB_CLKGENENB | UART_CLKENB_PCLKMODE | 3,
 			base + UART_CLKENB);
 	writel(UART_CLKGEN_CLKDIV(clkdiv) | UART_CLKGEN_CLKSRCSEL(pll),
 			base + UART_CLKGEN);
 	writew(brd, base + UART_BRD);
-	return best_baudrate;
-}
 
-static void lf1000_serial_init_pio(void __iomem *base)
-{
-	writew(UART_LCON_WORD_LEN_8, base + UART_LCON);
-	writew(UART_UCON_TRANSMODE_INTPOLL | UART_UCON_RECVMODE_INTPOLL,
-			base + UART_UCON);
-	writew(UART_FCON_TX_FIFO_RESET | UART_FCON_RX_FIFO_RESET,
-			base + UART_FCON);
+	return best_baudrate;
 }
 
 #if !CONFIG_IS_ENABLED(DM_SERIAL)
 static void lf1000_serial_setbrg(void)
 {
-	lf1000_serial_setbrg_internal((void __iomem *)CFG_UART_BASE,
+	lf1000_serial_setbrg_internal((void __iomem *) CFG_UART_BASE,
 				      gd->baudrate);
 }
 
-static int lf1000_serial_init(void)
+static int lf1000_serial_start(void)
 {
-	void __iomem *base = (void __iomem *)CFG_UART_BASE;
+	void __iomem *base = (void __iomem *) CFG_UART_BASE;
 
-	lf1000_serial_init_pio(base);
 	serial_setbrg();
+	writew(UART_LCON_WORD_LEN_8, base + UART_LCON);
+	writew(UART_UCON_TRANSMODE_INTPOLL | UART_UCON_RECVMODE_INTPOLL,
+			base + UART_UCON);
+	writew(UART_FCON_TX_FIFO_RESET | UART_FCON_RX_FIFO_RESET,
+			base + UART_FCON);
+	(void) readb(base + UART_RHB);
 
 	return 0;
 }
 
 static void lf1000_serial_putc(const char c)
 {
-	void __iomem *base = (void __iomem *)CFG_UART_BASE;
+	void __iomem *base = (void __iomem *) CFG_UART_BASE;
 
-	if (c == '\n')
-		serial_putc('\r');
 	while (!(readw(base + UART_TRSTATUS) & UART_TRSTATUS_TXEMPTY))
 		;
 	writew(c, base + UART_THB);
@@ -106,7 +102,7 @@ static void lf1000_serial_putc(const char c)
 
 static int lf1000_serial_getc(void)
 {
-	void __iomem *base = (void __iomem *)CFG_UART_BASE;
+	void __iomem *base = (void __iomem *) CFG_UART_BASE;
 
 	while (!(readw(base + UART_TRSTATUS) & UART_TRSTATUS_RXREADY))
 		schedule();
@@ -115,14 +111,14 @@ static int lf1000_serial_getc(void)
 
 static int lf1000_serial_tstc(void)
 {
-	void __iomem *base = (void __iomem *)CFG_UART_BASE;
+	void __iomem *base = (void __iomem *) CFG_UART_BASE;
 
 	return !!(readw(base + UART_TRSTATUS) & UART_TRSTATUS_RXREADY);
 }
 
 static struct serial_device lf1000_serial_drv = {
 	.name	= "lf1000_serial",
-	.start	= lf1000_serial_init,
+	.start	= lf1000_serial_start,
 	.stop	= NULL,
 	.setbrg = lf1000_serial_setbrg,
 	.putc	= lf1000_serial_putc,
@@ -294,7 +290,7 @@ U_BOOT_DRIVER(serial_lf1000) = {
 };
 #endif
 
-#ifdef CONFIG_DEBUG_UART_LF1000
+#if CONFIG_IS_ENABLED(DEBUG_UART_LF1000)
 void board_debug_uart_init(void)
 {
 	/* Configure GPIOA8 as UART0 TX */
@@ -304,10 +300,9 @@ void board_debug_uart_init(void)
 
 static inline void _debug_uart_init(void)
 {
-#ifndef CONFIG_DEBUG_UART_SKIP_INIT
+#if !CONFIG_DEBUG_UART_SKIP_INIT
 	void __iomem *base = (void __iomem *)CONFIG_VAL(DEBUG_UART_BASE);
 
-	lf1000_serial_init_pio(base);
 	u16 brd = CONFIG_DEBUG_UART_CLOCK / 16 / CONFIG_BAUDRATE - 1;
 	writew(brd, base + UART_BRD);
 	writel(UART_CLKGEN_CLKDIV(39) | UART_CLKGEN_CLKSRCSEL(1),

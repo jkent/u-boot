@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 from io import BytesIO
-from itertools import batched
 from os import path, SEEK_END
 from pathlib import Path
 from serial import Serial
@@ -14,7 +13,13 @@ from zlib import crc32
 
 
 ROOT_DIR = Path(path.dirname(__file__), '..').resolve()
-UBOOT_BIN = Path(ROOT_DIR, 'u-boot-with-spl.bin').resolve()
+SPL_BIN = Path(ROOT_DIR, 'spl', 'u-boot-spl.bin').resolve()
+UBOOT_BIN = Path(ROOT_DIR, 'u-boot.bin').resolve()
+
+def batched(data: bytearray, n: int):
+    view = memoryview(data)
+    for i in range(0, len(view), n):
+        yield view[i : i + n]
 
 class Progress:
     def __init__(self, total):
@@ -68,10 +73,43 @@ class Loader:
         self.serial = serial
         self.serial.timeout = 1
         self._fast = fast
+        self._length = 0
 
-    def load(self, file):
+    def reset(self):
+        self.serial.rts = True
+        sleep(0.25)
+        self.serial.flushInput()
+        self.serial.rts = False
+        sleep(0.25)
+
+    def raw_read(self, nbytes=1, timeout=None):
+        old_timeout = self.serial.timeout
+        if timeout is not None:
+            self.serial.timeout = timeout
+        data = self.serial.read(nbytes)
+        if timeout is not None:
+            self.serial.timeout = old_timeout
+        if self.serial.cts:
+            raise Loader.PowerLossError
+        #print(f'r{len(data)} {data[:16]}')
+        return data
+
+    def raw_write(self, data):
+        #print(f'w{len(data)} {data[:16]}')
+        self.serial.write(data)
+        if self.serial.cts:
+            raise Loader.PowerLossError
+        self.serial.flush()
+
+    def run_spl(self, file):
+        power = False
+
         while True:
+            tiny = False
+            large = False
+
             if self.serial.cts:
+                power = True
                 print('Waiting for device to power on... ', file=stderr, end='', flush=True)
                 while self.serial.cts:
                     sleep(0.01)
@@ -81,128 +119,146 @@ class Loader:
             try:
                 self.serial.baudrate = 19200
                 self.reset()
-                bootstrap_remaining = 16 << 10
+                remaining = 16 << 10
                 self.raw_write(file.read(1))
-                response = self.raw_read()
-                if response == b'U': # We're already booted and running at 19200 baud
-                    self.serial.baudrate = 115200
-                    print('You may now release the power switch', file=stderr)
-                    file.fseek(16 << 10)
-                    bootstrap_remaining -= 16 << 10
-                elif response == b'': # No response, carry on with 512 boot
+                response = self.raw_read(timeout=0.1)
+                if response == b'': # no response, carry on with 512 boot
                     print('Trying tiny bootstrap... ', file=stderr, end='', flush=True)
+                    tiny = True
                     self.raw_write(file.read(511))
-                    bootstrap_remaining -= 512
+                    remaining -= 512
                     response = self.raw_read()
-                    if response == b'U': # 512 boot was sucessful
-                        self.serial.baudrate = 115200
-                        print('OK', file=stderr)
-                        print('You may now release the power switch', file=stderr)
-                        if self._fast:
-                            self.set_baudrate(1500000)
-                        print('Loading rest of SPL...', file=stderr)
-                        self.write(file, bootstrap_remaining)
-                    elif response == b'': # No response from 512 boot, carry on with 16 KiB boot
+                    if response == b'': # no response from 512 boot, carry on with 16 KiB boot
+                        large = True
                         print('Timeout', file=stderr)
                         print('Trying standard bootstrap...', file=stderr)
-                        with Progress(bootstrap_remaining) as bar:
-                            while bootstrap_remaining > 0:
+                        with Progress(remaining) as bar:
+                            while remaining > 0:
                                 chunk = file.read(512).ljust(512, b'\0')
                                 self.raw_write(chunk)
-                                bootstrap_remaining -= len(chunk)
+                                remaining -= len(chunk)
                                 bar.add(len(chunk))
+                        self.serial.baudrate = 115200
                         response = self.raw_read()
-                        if response == b'U': # 16 KiB boot was sucessful
-                            self.serial.baudrate = 115200
-                            print('Success!', file=stderr)
+                if response == b'U': # 512 boot was successful and waiting at 115200 baud
+                    self.serial.baudrate = 115200
+                    if tiny:
+                        print('OK', file=stderr)
+                    if power:
+                        print('You may now release the power switch', file=stderr)
+                    if self._fast:
+                        self.raw_write(b'Uf')
+                        self.serial.baudrate = 1500000
+                    print('Loading rest of SPL...', file=stderr)
+                    self.raw_write(b'Uw')
+                    with Progress(remaining) as bar:
+                        while remaining > 0:
+                            chunk = file.read(512).ljust(512, b'\0')
+                            self.raw_write(chunk)
+                            remaining -= len(chunk)
+                            bar.add(len(chunk))
+                    self.serial.baudrate = 115200
+                    response = self.query()
+                if response == b'spl': # SPL running and waiting at 115200 baud
+                    if self._fast:
+                        self.set_baudrate(1500000)
+                    if large:
+                        print('Success!', file=stderr)
+                        if power:
                             print('You may now release the power switch', file=stderr)
-                            if self._fast:
-                                self.set_baudrate(1500000)
-                        elif response == b'':
-                            print('Loading SPL failed')
-                            return False
-                        else:
-                            raise Loader.CommunicationError
-                    else:
-                        raise Loader.CommunicationError
-                else:
-                    raise Loader.CommunicationError
-                self.address(0x108000)
-                print('Loading rest of U-Boot...', file=stderr)
-                self.write(file)
-                self.exec()
-                return True
-            except Loader.CommunicationError:
-                raise
+                    return True
+                raise Loader.CommunicationError
             except Loader.PowerLossError:
                 print('Power lost')
 
-    def reset(self):
-        self.serial.rts = True
-        sleep(0.25)
-        self.serial.flushInput()
-        self.serial.rts = False
-        sleep(0.25)
+    def spl_write(self, buf):
+        assert len(buf) <= 255
+        data = bytearray(len(buf) + 2)
+        data[0] = len(buf)
+        data[1:1 + len(buf)] = buf
+        data[len(buf) + 1] = (0x55 + len(buf) + sum(buf)) & 0xFF
+        self.raw_write(data)
 
-    def raw_read(self, nbytes=1):
-        data = self.serial.read(nbytes)
-        return data
+    def spl_read(self):
+        try:
+            len = self.raw_read()[0]
+        except IndexError:
+            raise Loader.CommunicationError from None
+        data = self.raw_read(len + 1)
+        checksum = (0x55 + len + sum(data[:-1])) & 0xFF
+        if checksum != data[-1]:
+            raise Loader.CommunicationError from None
+        return data[:-1]
 
-    def raw_write(self, data):
-        self.serial.write(data)
-        self.serial.flush()
-        if self.serial.cts:
-            raise Loader.PowerLossError
+    def query(self):
+        self.raw_write(b'\0')
+        if self.raw_read() == b'\xAA':
+            self.spl_write(b'query')
+            return self.spl_read()
+        return None
 
-    def write(self, file_or_data, length=None):
-        if isinstance(file_or_data, (bytes, bytearray)):
-            file = BytesIO(file_or_data)
-        else:
-            file = file_or_data
+    def set_baudrate(self, baudrate: int):
+        self.spl_write(b'baud')
+        self.spl_write(baudrate.to_bytes(4, 'little'))
+        self.serial.baudrate = baudrate
+        self.serial.reset_input_buffer()
+        return self.query()
 
-        if length is None:
-            pos = file.tell()
-            length = file.seek(0, SEEK_END) - pos
-            file.seek(pos)
+    def write(self, file, address, length=None):
+        cur = file.tell()
+        maxlength = file.seek(0, SEEK_END)
+        file.seek(cur)
+        if length is None or length > maxlength:
+            length = maxlength
 
-        if length > 0:
-            remaining = length
-            with Progress(length) as bar:
-                while remaining:
-                    chunk = file.read(min(remaining, 64 << 10))
-                    self.raw_write(b'Uw' + (len(chunk) - 1).to_bytes(2, 'little'))
-                    for sector in batched(chunk, 512):
-                        self.raw_write(sector)
-                        bar.add(len(sector))
-                        remaining -= len(sector)
-                    remote_crc32 = int.from_bytes(self.raw_read(4), 'little')
-                    if remote_crc32 != crc32(chunk):
-                        raise Loader.CommunicationError
+        with Progress(length) as bar:
+            for _ in range(0, length, 64<<10):
+                chunk_length = min(length, 64<<10)
+                self.spl_write(b'write')
+                self.spl_write(address.to_bytes(4, 'little'))
+                self.spl_write(chunk_length.to_bytes(4, 'little'))
+                local_crc = 0
+                while chunk_length > 0:
+                    sector = file.read(512)
+                    local_crc = crc32(sector, local_crc)
+                    self.raw_write(sector)
+                    chunk_length -= len(sector)
+                    length -= len(sector)
+                    address += len(sector)
+                    bar.add(len(sector))
+                remote_crc = int.from_bytes(self.spl_read(), 'little')
+                if remote_crc != local_crc:
+                    raise Loader.CommunicationError
 
-    def sync(self):
-        self.serial.baudrate = 19200
-        self.serial.send_break(0.1)
-        if self.raw_read() == b'U':
-            self.serial.flushInput()
-            self.serial.baudrate = 115200
-            return True
-        return False
+    def read(self, file, address, length):
+        with Progress(length) as bar:
+            for _ in range(0, length, 64<<10):
+                chunk_length = min(length, 64<<10)
+                self.spl_write(b'read')
+                self.spl_write(address.to_bytes(4, 'little'))
+                self.spl_write(chunk_length.to_bytes(4, 'little'))
+                local_crc = 0
+                while chunk_length > 0:
+                    sector = self.raw_read(512)
+                    local_crc = crc32(sector, local_crc)
+                    file.write(sector)
+                    chunk_length -= len(sector)
+                    length -= len(sector)
+                    address += len(sector)
+                    bar.add(len(sector))
+                remote_crc = int.from_bytes(self.spl_read(), 'little')
+                if remote_crc != local_crc:
+                    raise Loader.CommunicationError
 
-    def exec(self):
-        self.sync()
-        self.raw_write(b'Ue')
+    def execute(self, address):
+        self.spl_write(b'exec')
+        self.spl_write(address.to_bytes(4, 'little'))
 
-    def set_baudrate(self, baudrate):
-        if baudrate == 115200:
-            self.sync()
-        elif baudrate == 1500000:
-            self.raw_write(b'Uf')
-            self.serial.baudrate = baudrate
-        else:
-            print('unsupported baudrate', file=stderr)
-
-    def address(self, addr):
-        self.raw_write(b'Ua' + addr.to_bytes(4, 'little'))
+    def run_image(self, file, address=0x8000):
+        self.write(file, address)
+        self.set_baudrate(115200)
+        self.execute(address)
+        return True
 
 def terminal(serial):
     print('Press ^] to exit terminal session')
@@ -217,9 +273,13 @@ def terminal(serial):
         print('')
 
 if __name__ == '__main__':
-    serial = Serial('/dev/ttyUSB0', 115200)
+    serial = Serial('/dev/ttyUSB0')
     loader = Loader(serial)
+    with open(SPL_BIN, 'rb') as file:
+        if not loader.run_spl(file):
+            exit(1)
+    print('Loading U-Boot...', file=stderr)
     with open(UBOOT_BIN, 'rb') as file:
-        if not loader.load(file):
+        if not loader.run_image(file):
             exit(1)
     terminal(serial)

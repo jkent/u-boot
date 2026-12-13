@@ -23,36 +23,36 @@ _start:
 	.syntax unified
 
 _start:
-	b	start
-	.word	0
-start:
-	mov	r0, #0x00051000
+	/* switch to SVC32 with IRQs and FIQs disabled */
+	msr     cpsr, #0xD3
+
+	/* invalidtate ICache */
+	mcr	p15, 0, r0, c7, c5, 0		/* ICIALLU */
+
+	/* initialize SCTLR with ICache enabled */
+	mov	r0, #0x00051000			/* SCTLR */
 	mcr	p15, 0, r0, c1, c0, 0
 
+	mov	r8, #(16<<10)			/* SPL Size */
+	ldr	r9, =CONFIG_SPL_TEXT_BASE	/* Relocation */
+
 	/* switch to Thumb mode */
-	ldr	lr, =thumb_start + 1
-	bx	lr
+	adr	r0, thumb_start + 1
+	blx	r0
+
+	/* invalidtate ICache */
+	mcr	p15, 0, r0, c7, c5, 0		/* ICIALLU */
+
+	/* jump into loaded code */
+	bl	reset
 
 	.thumb
 thumb_start:
 	/* setup SVC32 stack */
-	movs	r0, #1
-	lsls	r0, #20
-	mov	sp, r0
-
+	mov	sp, r9
 	push	{lr}
 
-	/* latch power */
-	ldr	r7, =ALIVE_BASE
-	movs	r0, #ALIVE_PWRGATE_NPOWERGATING
-	str	r0, [r7, #ALIVE_PWRGATE]
-	movs	r1, #0
-	str	r1, [r7, #ALIVE_GPIORST]
-	movs	r0, #ALIVE_GPIO_VDDPWRON
-	str	r0, [r7, #ALIVE_GPIOSET]
-	str	r1, [r7, #ALIVE_PWRGATE]
-
-	/* (re)configure UART */
+	/* configure UART, 8n1 19200 baud */
 	ldr	r7, =GPIOA_BASE
 	movs	r0, #1
 	lsls	r0, #16				/* GPIOA8 ALTFN1 */
@@ -68,7 +68,11 @@ thumb_start:
 	/* DMA0 tells us how much data has been loaded already */
 	ldr	r7, =DMA0_BASE
 	ldr	r0, [r7, #DMA_DSTADDR]
-	mov	r8, r0
+	mov	r12, r0
+
+	/* prepare boot_stash pointer */
+	movs	r2, #127
+	lsls	r2, #2
 
 	/* check if we've booted via UART or NAND */
 	ldr	r7, =MCUS_BASE
@@ -78,24 +82,25 @@ thumb_start:
 	beq	uart_boot
 
 nand_boot:
+	movs	r0, #4				/* BOOT_DEVICE_NAND */
+	strb	r0, [r2]			/* boot_stash->boot_device */
 	movs	r0, #1
-	lsls	r1, r0, #14			/* 16 KiB */
+	mov	r1, r8
 	movs	r6, #0xAC
 	lsls	r6, #24				/* NAND_BASE */
 1:	bl	nand_read_page_raw
 	adds	r0, #1
-	cmp	r8, r1
+	cmp	r12, r1
 	bne	1b
-	blx	reset
+	b	relocate
 
 uart_boot:
-	movs	r1, #UART_ESTATUS_BREAK_DETECT
-1:	ldrh	r0, [r6, #UART_ESTATUS]
-	tst	r0, r1
-	bne	1b
-	ldrh	r0, [r6, #UART_RHB]
+	movs	r0, #7				/* BOOT_DEVICE_UART */
+	strb	r0, [r2]			/* boot_stash->boot_device */
+	cmp	r8, r12
+	beq	relocate
 
-	/* send a character to alert our presence */
+	/* send a character to alert were waiting */
 	movs	r0, #'U'
 	bl	uart_write_byte
 
@@ -107,44 +112,38 @@ uart_loop:
 	bl	uart_read_byte
 	cmp	r0, #'U'
 	bne	thumb_start
-
 	bl	uart_read_byte
 
-2:	/* command to set the addr pointer */
-	cmp	r0, #'a'
-	bne	2f
-	bl	uart_read_u32le
-	mov	r8, r0
-	movs	r1, #0
-	str	r0, [r1, #4]
-	b	uart_loop
-
-2:	/* command to exit loop and continue */
-	cmp	r0, #'e'
-	bne	2f
-	blx	reset
-
-2:	/* command to switch to 1.5 megabaud */
+2:	/* command to switch to 1500000 baud */
 	cmp	r0, #'f'
 	bne	2f
+
 	movs	r0, #0x70
 	str	r0, [r6, #UART_CLKGEN]
-	movs	r0, #1
-	strh	r0, [r6, #UART_BRD]
+
 	b	uart_loop
 
 2:	/* command to write memory */
 	cmp	r0, #'w'
-	bne	uart_loop
-	bl	uart_read_u16le
-	adds	r1, r0, #1
-	mov	r0, r8
-	add	r8, r1
+	bne	thumb_start
+
+	mov	r0, r12
+	mov	r1, r8
+	subs	r1, r0
 	bl	uart_read_bytes
-	movs	r2, #0
-	bl	crc32
-	bl	uart_write_u32le
-	b	uart_loop
+
+	ldr	r0, =0x272
+	str	r0, [r6, #UART_CLKGEN]
+
+relocate:
+	movs	r0, #0
+	mov	r1, r9
+1:	ldmia	r0!, {r2-r5}
+	stmia	r1!, {r2-r5}
+	cmp	r0, r8
+	bne	1b
+
+	pop	{pc}
 
 nand_read_page_raw:
 /* Reads a raw page from NAND and updates buf ptr
@@ -152,9 +151,9 @@ nand_read_page_raw:
  *	r0 : page
  *	r6 : NAND_BASE
  *	r7 : MCUS_BASE
- *	r8 : addr ptr
+ *	r12 : addr ptr
  * Outputs:
- *	r8 : addr ptr + page size
+ *	r12 : addr ptr + page size
  */
 	push	{r0-r5, lr}
 
@@ -195,21 +194,20 @@ nand_read_page_raw:
 	tst	r2, r3
 	beq	1b
 
-	mov	r0, r8
-	add	r8, r1
+	mov	r0, r12
+	add	r12, r1
 1:	ldr	r2, [r6, #NAND_DATA]
 	ldr	r3, [r6, #NAND_DATA]
 	ldr	r4, [r6, #NAND_DATA]
 	ldr	r5, [r6, #NAND_DATA]
 	stmia	r0!, {r2-r5}
-	cmp	r0, r8
+	cmp	r0, r12
 	bne	1b
 
 	pop	{r0-r5, pc}
 
 uart_read_byte:
 /* Blocking read byte from UART0
- * Special case: on error, boot0 restarts
  * Inputs:
  *	r6 : UART_BASE
  * Outputs:
@@ -221,13 +219,7 @@ uart_read_byte:
 1:	ldr	r1, [r6, #UART_TRSTATUS]
 	tst	r0, r1
 	beq	1b
-
-	ldrh	r1, [r6, #UART_ESTATUS]
 	ldrb	r0, [r6, #UART_RHB]
-	cmp	r1, #0
-	beq	1f
-
-	bl	thumb_start
 
 1:	pop	{r1, pc}
 
@@ -236,7 +228,7 @@ uart_read_bytes:
  * Inputs:
  *	r0 : buf ptr
  *	r1 : length
- *	r5 : UART_BASE
+ *	r6 : UART_BASE
  * Outputs:
  *	None
  */
@@ -250,47 +242,6 @@ uart_read_bytes:
 	bne	1b
 
 	pop	{r0-r2, pc}
-
-uart_read_u16le:
-/* Blocking read u16le from UART0
- * Inputs:
- *	r6 : UART_BASE
- * Outputs:
- *	r0 : value
- */
-	push	{r1, lr}
-
-	bl	uart_read_byte
-	movs	r1, r0
-	bl	uart_read_byte
-	lsls	r0, #8
-	orrs	r0, r1
-
-	pop	{r1, pc}
-
-uart_read_u32le:
-/* Blocking read u32le from UART0
- * Inputs:
- *	r6 : UART_BASE
- * Outputs:
- *	r0 : value
- */
-	push	{r1-r2, lr}
-
-	bl	uart_read_byte
-	movs	r2, r0
-	bl	uart_read_byte
-	lsls	r1, r0, #8
-	orrs	r2, r1
-	bl	uart_read_byte
-	lsls	r1, r0, #16
-	orrs	r2, r1
-	bl	uart_read_byte
-	lsls	r1, r0, #24
-	orrs	r2, r1
-	movs	r0, r2
-
-	pop	{r1-r2, pc}
 
 uart_write_byte:
 /* Blocking byte write to UART0
@@ -311,70 +262,12 @@ uart_write_byte:
 
 	pop	{r1-r2, pc}
 
-uart_write_u32le:
-/* Blocking write u32le to UART0
- * Inputs:
- *	r0 : value
- *	r6 : UART_BASE
- * Outputs:
- *	None
- */
-	push	{r0, lr}
-
-	bl	uart_write_byte
-	lsrs	r0, #8
-	bl	uart_write_byte
-	lsrs	r0, #8
-	bl	uart_write_byte
-	lsrs	r0, #8
-	bl	uart_write_byte
-
-	pop	{r0, pc}
-
-crc32:
-/* CRC32 over N bytes
- * Inputs:
- *	r0 : buf ptr
- *	r1 : length
- *	r2 : initial CRC32
- * Outputs:
- *	r0 : final CRC32
- */
-	push	{r1-r6, lr}
-	mvns	r2, r2
-	ldr	r4, =0xEDB88320
-
-1:	cmp	r1, #0
-	beq	4f
-	ldrb	r5, [r0]
-	adds	r0, #1
-	eors	r2, r5
-	movs	r6, #8
-
-2:	lsrs	r2, #1
-	bcc	3f
-	eors	r2, r4
-
-3:	subs	r6, #1
-	bne	2b
-	subs	r1, #1
-	b	1b
-
-4:	mvns	r0, r2
-	pop	{r1-r6, pc}
-
 	.ltorg
+
+	.org	508
+	.word	0				/* boot_stash */
 
 	.balign 512
 	.syntax divided
 	.arm
-
-ENTRY(save_boot_params)
-	ldr	r0, =spl_stash
-	mov	r1, #0
-	ldr	r2, [r1, #4]
-	str	r2, [r0, #0]
-	b	save_boot_params_ret
-ENDPROC(save_boot_params)
-
 #endif

@@ -14,4 +14,4 @@ ifneq ($(CONFIG_XPL_BUILD),y)
 obj-$(CONFIG_CMD_POWEROFF) += cmd_poweroff.o
 endif
 
-obj-$(CONFIG_SPL_BUILD) += spl.o
+obj-$(CONFIG_SPL_BUILD) += spl.o spl_uart.o
