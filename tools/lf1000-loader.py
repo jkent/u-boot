@@ -91,11 +91,9 @@ class Loader:
             self.serial.timeout = old_timeout
         if self.serial.cts:
             raise Loader.PowerLossError
-        #print(f'r{len(data)} {data[:16]}')
         return data
 
     def raw_write(self, data):
-        #print(f'w{len(data)} {data[:16]}')
         self.serial.write(data)
         if self.serial.cts:
             raise Loader.PowerLossError
@@ -105,6 +103,7 @@ class Loader:
         power = False
 
         while True:
+            file.seek(0)
             tiny = False
             large = False
 
@@ -139,13 +138,12 @@ class Loader:
                                 remaining -= len(chunk)
                                 bar.add(len(chunk))
                         self.serial.baudrate = 115200
-                        response = self.raw_read()
+                        sleep(0.05)
+                        response = self.query()
                 if response == b'U': # 512 boot was successful and waiting at 115200 baud
                     self.serial.baudrate = 115200
                     if tiny:
                         print('OK', file=stderr)
-                    if power:
-                        print('You may now release the power switch', file=stderr)
                     if self._fast:
                         self.raw_write(b'Uf')
                         self.serial.baudrate = 1500000
@@ -158,14 +156,15 @@ class Loader:
                             remaining -= len(chunk)
                             bar.add(len(chunk))
                     self.serial.baudrate = 115200
+                    sleep(0.05)
                     response = self.query()
                 if response == b'spl': # SPL running and waiting at 115200 baud
+                    if power:
+                        print('You may now release the power switch', file=stderr)
                     if self._fast:
                         self.set_baudrate(1500000)
                     if large:
                         print('Success!', file=stderr)
-                        if power:
-                            print('You may now release the power switch', file=stderr)
                     return True
                 raise Loader.CommunicationError
             except Loader.PowerLossError:
