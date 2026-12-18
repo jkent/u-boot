@@ -71,6 +71,7 @@ class Loader:
 
     def __init__(self, serial, fast=True):
         self.serial = serial
+        self.serial.dtr = True
         self.serial.timeout = 1
         self._fast = fast
         self._length = 0
